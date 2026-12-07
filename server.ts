@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import fs from 'fs';
@@ -10,9 +10,20 @@ import inspectMaterialHandler from './api/ai/inspect-material.ts';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Load local .env files if present without overriding platform-injected secrets
+for (const envFile of ['.env', '.env.local', '.env.production']) {
+  const fullPath = path.resolve(__dirname, envFile);
+  if (fs.existsSync(fullPath)) {
+    dotenv.config({ path: fullPath, override: false });
+  }
+}
+
 async function startServer() {
   const app = express();
-  const PORT = Number(process.env.PORT) || 3000;
+  const envPort = Number(process.env.PORT);
+  const nginxPort = Number(process.env.NGINX_PORT);
+  const defaultAppPort = Number(process.env.DEFAULT_APP_PORT) || 3000;
+  const PORT = envPort && envPort !== nginxPort ? envPort : defaultAppPort;
 
   // Parse JSON request bodies (supports compressed base64 images up to 15MB)
   app.use(express.json({ limit: '15mb' }));
@@ -22,13 +33,13 @@ async function startServer() {
     res.status(200).json({ status: 'ok', service: 'matlink-pune-api' });
   });
 
-  // AI API Routes
-  app.all('/api/ai/chatbot', (req: Request, res: Response) => {
-    return chatbotHandler(req, res);
+  // AI API Routes (wrapped so async errors always reach the JSON error handler)
+  app.all('/api/ai/chatbot', (req: Request, res: Response, next: NextFunction) => {
+    Promise.resolve(chatbotHandler(req, res)).catch(next);
   });
 
-  app.all('/api/ai/inspect-material', (req: Request, res: Response) => {
-    return inspectMaterialHandler(req, res);
+  app.all('/api/ai/inspect-material', (req: Request, res: Response, next: NextFunction) => {
+    Promise.resolve(inspectMaterialHandler(req, res)).catch(next);
   });
 
   // Catch-all for unknown /api/* routes so they always return JSON (never SPA HTML)
@@ -38,10 +49,15 @@ async function startServer() {
     });
   });
 
-  // JSON error handler for /api/* middleware errors (e.g. invalid JSON, payload too large)
+  // JSON error handler for /api/* middleware errors (avoid 403/502/503/504 which nginx replaces with HTML)
   app.use((err: any, req: Request, res: Response, next: NextFunction) => {
     if (req.originalUrl?.startsWith('/api/')) {
-      const statusCode = err?.status || err?.statusCode || 500;
+      if (res.headersSent) {
+        return res.end();
+      }
+      let statusCode = Number(err?.status || err?.statusCode) || 500;
+      if (statusCode === 403) statusCode = 401;
+      if (statusCode === 502 || statusCode === 503 || statusCode === 504) statusCode = 429;
       return res.status(statusCode).json({
         error: err?.message || 'Internal API server error',
       });
@@ -53,23 +69,43 @@ async function startServer() {
   const isProduction = process.env.NODE_ENV === 'production';
 
   if (!isProduction) {
-    try {
-      const { createServer: createViteServer } = await import('vite');
-      const vite = await createViteServer({
-        server: { middlewareMode: true },
-        appType: 'spa',
+    // Start Vite middleware initialization immediately, but do not block port 3000 binding
+    // so /api/* requests never hit a 502 proxy HTML page during server boot/restart.
+    const vitePromise = import('vite')
+      .then(({ createServer: createViteServer }) =>
+        createViteServer({
+          server: { middlewareMode: true },
+          appType: 'spa',
+        })
+      )
+      .catch((viteErr) => {
+        if (fs.existsSync(distPath)) {
+          return null;
+        }
+        throw viteErr;
       });
-      app.use(vite.middlewares);
-    } catch (viteErr) {
+
+    app.use(async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const vite = await vitePromise;
+        if (vite) {
+          return vite.middlewares(req, res, next);
+        }
+        return next();
+      } catch (err) {
+        return next(err);
+      }
+    });
+
+    // Static fallback if Vite was unavailable and dist exists
+    app.use((req: Request, res: Response, next: NextFunction) => {
       if (fs.existsSync(distPath)) {
-        app.use(express.static(distPath));
-        app.get('*', (_req: Request, res: Response) => {
+        return express.static(distPath)(req, res, () => {
           res.sendFile(path.join(distPath, 'index.html'));
         });
-      } else {
-        throw viteErr;
       }
-    }
+      return next();
+    });
   } else {
     app.use(express.static(distPath));
     app.get('*', (_req: Request, res: Response) => {

@@ -60,6 +60,13 @@ export const Chatbot: React.FC<{ onNavigate?: (page: string) => void }> = ({ onN
   useEffect(() => {
     if (isOpen) {
       scrollToBottom();
+      setTimeout(() => textareaRef.current?.focus(), 50);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen) {
+      scrollToBottom();
     }
   }, [messages, isOpen, loading]);
 
@@ -104,18 +111,33 @@ export const Chatbot: React.FC<{ onNavigate?: (page: string) => void }> = ({ onN
     setLastError(null);
 
     try {
-      const response = await fetch('/api/ai/chatbot', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          message: promptText,
-          history: cleanHistory,
-          stream: true,
-        }),
-      });
+      const fetchChatbot = () =>
+        fetch('/api/ai/chatbot', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          cache: 'no-store',
+          signal: controller.signal,
+          body: JSON.stringify({
+            message: promptText,
+            history: cleanHistory,
+            stream: true,
+          }),
+        });
 
-      const contentType = response.headers.get('content-type') || '';
+      let response = await fetchChatbot();
+      let contentType = response.headers.get('content-type') || '';
+
+      // If reverse proxy returned transient 502/503/504 or HTML warmup page (which returns 200), retry once
+      if (
+        contentType.includes('text/html') ||
+        (!response.ok && (response.status === 502 || response.status === 503 || response.status === 504))
+      ) {
+        await new Promise((r) => setTimeout(r, 1200));
+        if (!controller.signal.aborted) {
+          response = await fetchChatbot();
+          contentType = response.headers.get('content-type') || '';
+        }
+      }
 
       // SSE Streaming path (ChatGPT-style progressive output)
       if (response.ok && contentType.includes('text/event-stream') && response.body) {
@@ -193,8 +215,8 @@ export const Chatbot: React.FC<{ onNavigate?: (page: string) => void }> = ({ onN
       } catch {
         throw new Error(
           rawText.trim().startsWith('<')
-            ? 'MatLink AI endpoint returned an HTML page instead of JSON. Please retry.'
-            : 'MatLink AI returned an unreadable response.'
+            ? 'The server is still starting up. Please click Retry in a moment.'
+            : 'MatLink AI returned an unexpected response format.'
         );
       }
 
@@ -215,7 +237,6 @@ export const Chatbot: React.FC<{ onNavigate?: (page: string) => void }> = ({ onN
       if (err?.name === 'AbortError') {
         return;
       }
-      console.error('MatLink AI error:', err);
       const errMsg = err?.message || 'Unable to reach MatLink AI right now.';
       setLastError(errMsg);
       setMessages((prev) => {
@@ -227,7 +248,7 @@ export const Chatbot: React.FC<{ onNavigate?: (page: string) => void }> = ({ onN
           {
             id: `bot_err_${Date.now()}`,
             role: 'assistant',
-            content: `Sorry, I couldn't complete that response: ${errMsg}\n\nClick **Retry** below to try again.`,
+            content: `${errMsg}\n\nClick **Retry** below to try again.`,
             timestamp,
             isError: true,
           },
@@ -636,7 +657,7 @@ export const Chatbot: React.FC<{ onNavigate?: (page: string) => void }> = ({ onN
                   <button
                     onClick={() => {
                       setIsOpen(false);
-                      onNavigate('ai-inspector');
+                      onNavigate('inspector');
                     }}
                     className="text-[10px] font-semibold text-[#7561A8] hover:underline"
                   >

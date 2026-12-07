@@ -1,13 +1,27 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 
 const MODEL_CHAIN = [
-  { model: 'gemini-3.1-flash-lite', useLowThinking: false, timeoutMs: 15000 },
-  { model: 'gemini-4-hydrogen', useLowThinking: true, timeoutMs: 15000 },
+  { model: 'gemini-3.5-flash', useLowThinking: false, timeoutMs: 12000 },
+  { model: 'gemini-4-hydrogen', useLowThinking: true, timeoutMs: 6000 },
+  { model: 'gemini-3.1-flash-lite', useLowThinking: false, timeoutMs: 6000 },
+  { model: 'gemma-4-26b-a4b-it', useLowThinking: false, timeoutMs: 15000 },
 ] as const;
+
+const resolveApiKey = (): string | null => {
+  const raw =
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+    process.env.API_KEY ||
+    '';
+  const cleaned = raw.trim().replace(/^["']|["']$/g, '');
+  if (!cleaned || cleaned === 'MY_GEMINI_API_KEY') return null;
+  return cleaned;
+};
 
 // Initialize Gemini SDK with User-Agent header as required
 const getGeminiClient = () => {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = resolveApiKey();
   if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
@@ -51,28 +65,45 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
   });
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 function extractCleanErrorMessage(error: any): { status: number; message: string } {
   let status = Number(error?.status) || Number(error?.statusCode) || 500;
-  let message = typeof error?.message === 'string' ? error.message : 'Failed to generate AI response';
+  let message = typeof error?.message === 'string' ? error.message.trim() : 'Failed to generate AI response';
 
-  if (message.trim().startsWith('{')) {
+  // Unwrap embedded JSON error envelopes (e.g. from @google/genai SDK responses)
+  for (let depth = 0; depth < 3; depth++) {
+    const jsonStart = message.indexOf('{');
+    if (jsonStart === -1) break;
     try {
-      const parsed = JSON.parse(message);
-      if (parsed?.error?.message) {
-        message = parsed.error.message;
-      }
+      const parsed = JSON.parse(message.slice(jsonStart));
       if (parsed?.error?.code) {
         status = Number(parsed.error.code) || status;
       }
+      if (typeof parsed?.error?.message === 'string') {
+        message = parsed.error.message.trim();
+        continue;
+      }
+      if (typeof parsed?.message === 'string') {
+        message = parsed.message.trim();
+        continue;
+      }
     } catch {
-      // Keep original message if not JSON
+      break;
     }
+    break;
   }
 
-  if (status === 403 || message.includes('PERMISSION_DENIED') || message.includes('API_KEY_INVALID')) {
-    message = 'The configured Gemini API key was rejected. Please verify it in Settings > Secrets.';
+  if (status === 403 || (status === 400 && (message.includes('API_KEY_INVALID') || message.includes('API key'))) || message.includes('PERMISSION_DENIED') || message.includes('API_KEY_INVALID')) {
+    status = 401;
+    message = 'MatLink AI could not authenticate with the AI service. Please verify GEMINI_API_KEY in Settings > Secrets.';
   } else if (status === 429 || message.includes('RESOURCE_EXHAUSTED')) {
-    message = 'AI service rate limit reached. Please wait a moment and try again.';
+    status = 429;
+    message = 'MatLink AI is receiving high traffic right now. Please wait a moment and try again.';
+  } else if (status === 502 || status === 503 || status === 504 || message.toLowerCase().includes('high demand') || message.toLowerCase().includes('unavailable')) {
+    // Use 429 instead of 502/503/504 because the reverse proxy intercepts 502/503/504 and replaces JSON with warmup.html
+    status = 429;
+    message = 'MatLink AI is temporarily busy due to high demand. Please click Retry in a moment.';
   }
 
   return {
@@ -152,18 +183,22 @@ export default async function handler(req: any, res: any) {
 
     const ai = getGeminiClient();
     if (!ai) {
+      console.error('Missing GEMINI_API_KEY in server environment variables.');
       return res.status(500).json({
-        error: 'Gemini API key is not configured on the server. Please set GEMINI_API_KEY in Settings > Secrets.',
+        error: 'MatLink AI is temporarily unavailable while the server AI service is being configured.',
       });
     }
 
     const formattedHistory = normalizeHistory(history);
     const trimmedMessage = message.trim();
 
+    const attempts = MODEL_CHAIN;
+
     if (stream === true) {
       let lastError: any = null;
 
-      for (const candidate of MODEL_CHAIN) {
+      for (let idx = 0; idx < attempts.length; idx++) {
+        const candidate = attempts[idx];
         try {
           const config: Record<string, any> = {
             systemInstruction: SYSTEM_INSTRUCTION,
@@ -184,13 +219,26 @@ export default async function handler(req: any, res: any) {
             candidate.model
           );
 
+          // Pull first chunk before sending SSE headers so upstream 503/429 errors can still cleanly fall back
+          const iterator = responseStream[Symbol.asyncIterator]();
+          const firstResult = await withTimeout(iterator.next(), candidate.timeoutMs, candidate.model);
+
           res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
           res.setHeader('Cache-Control', 'no-cache, no-transform');
           res.setHeader('Connection', 'keep-alive');
 
           let streamedAny = false;
-          for await (const chunk of responseStream) {
-            const chunkText = chunk?.text;
+          if (!firstResult.done && firstResult.value?.text) {
+            streamedAny = true;
+            res.write(
+              `data: ${JSON.stringify({ delta: firstResult.value.text, provider: candidate.model })}\n\n`
+            );
+          }
+
+          while (true) {
+            const nextResult = await iterator.next();
+            if (nextResult.done) break;
+            const chunkText = nextResult.value?.text;
             if (chunkText) {
               streamedAny = true;
               res.write(`data: ${JSON.stringify({ delta: chunkText, provider: candidate.model })}\n\n`);
@@ -215,7 +263,8 @@ export default async function handler(req: any, res: any) {
             return res.end();
           }
           const { status, message: errMsg } = extractCleanErrorMessage(err);
-          if (isRetryableModelError(status, errMsg)) {
+          if (isRetryableModelError(status, errMsg) && idx < attempts.length - 1) {
+            await sleep(450);
             continue;
           }
           throw err;
@@ -227,7 +276,8 @@ export default async function handler(req: any, res: any) {
 
     // Standard non-streaming JSON mode
     let lastError: any = null;
-    for (const candidate of MODEL_CHAIN) {
+    for (let idx = 0; idx < attempts.length; idx++) {
+      const candidate = attempts[idx];
       try {
         const config: Record<string, any> = {
           systemInstruction: SYSTEM_INSTRUCTION,
@@ -258,7 +308,8 @@ export default async function handler(req: any, res: any) {
       } catch (err: any) {
         lastError = err;
         const { status, message: errMsg } = extractCleanErrorMessage(err);
-        if (isRetryableModelError(status, errMsg)) {
+        if (isRetryableModelError(status, errMsg) && idx < attempts.length - 1) {
+          await sleep(450);
           continue;
         }
         throw err;

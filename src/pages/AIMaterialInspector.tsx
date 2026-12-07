@@ -113,7 +113,6 @@ export const AIMaterialInspector: React.FC<AIMaterialInspectorProps> = ({ onNavi
 
       setInspectionResult(data);
     } catch (err: any) {
-      console.error('Inspection error:', err);
       setErrorMsg(err?.message || 'Failed to process image inspection. Please check your photo and try again.');
     } finally {
       setLoading(false);

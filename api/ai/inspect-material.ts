@@ -1,8 +1,14 @@
 import { GoogleGenAI, Type } from '@google/genai';
 
 const getGeminiClient = () => {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return null;
+  const raw =
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+    process.env.API_KEY ||
+    '';
+  const apiKey = raw.trim().replace(/^["']|["']$/g, '');
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -79,7 +85,7 @@ CRITICAL RULES:
 3. SIMPLE LANGUAGE REQUIREMENT:
    Explain all defects and advice in simple, everyday conversational English that anyone can easily understand.`;
 
-      const visionModels = ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'];
+      const visionModels = ['gemini-3.5-flash', 'gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
       for (const visionModel of visionModels) {
         try {
           const response = await ai.models.generateContent({
