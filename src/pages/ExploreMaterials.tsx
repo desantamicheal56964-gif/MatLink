@@ -7,9 +7,32 @@ import {
   RotateCcw,
   ShoppingBag,
   Layers,
+  X,
+  AlertCircle,
 } from 'lucide-react';
 import { db } from '../services/db';
 import { MaterialListing } from '../types';
+import {
+  VoiceSearchButton,
+  useVoiceSearch,
+  SPEECH_LANG_OPTIONS,
+} from '../components/VoiceSearchButton';
+
+const SEARCH_STOP_WORDS = new Set([
+  'in',
+  'at',
+  'near',
+  'for',
+  'of',
+  'the',
+  'find',
+  'show',
+  'search',
+  'me',
+  'from',
+  'with',
+  'pune',
+]);
 
 interface ExploreMaterialsProps {
   onNavigate: (page: string, params?: any) => void;
@@ -25,6 +48,13 @@ export const ExploreMaterials: React.FC<ExploreMaterialsProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || 'All');
+
+  const voice = useVoiceSearch({
+    defaultLang: 'en-IN',
+    onTranscript: (text) => {
+      setSearchQuery(text);
+    },
+  });
 
   const loadMaterials = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -53,16 +83,30 @@ export const ExploreMaterials: React.FC<ExploreMaterialsProps> = ({
   }, [availableMaterials]);
 
   const filteredMaterials = useMemo(() => {
+    const rawTokens = searchQuery
+      .toLowerCase()
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    const meaningfulTokens = rawTokens.filter((t) => !SEARCH_STOP_WORDS.has(t));
+    const tokens = meaningfulTokens.length > 0 ? meaningfulTokens : rawTokens;
+
     return availableMaterials
       .filter((m) => {
-        if (
-          searchQuery &&
-          !m.title.toLowerCase().includes(searchQuery.toLowerCase()) &&
-          !m.description.toLowerCase().includes(searchQuery.toLowerCase()) &&
-          !m.category.toLowerCase().includes(searchQuery.toLowerCase()) &&
-          !m.location_name.toLowerCase().includes(searchQuery.toLowerCase())
-        ) {
-          return false;
+        if (tokens.length > 0) {
+          const haystack = [
+            m.title,
+            m.description,
+            m.category,
+            m.location_name,
+            m.seller_company || '',
+            m.site_name || '',
+          ]
+            .join(' ')
+            .toLowerCase();
+          if (!tokens.every((token) => haystack.includes(token))) {
+            return false;
+          }
         }
 
         if (selectedCategory !== 'All' && m.category !== selectedCategory) {
@@ -77,6 +121,8 @@ export const ExploreMaterials: React.FC<ExploreMaterialsProps> = ({
   }, [availableMaterials, searchQuery, selectedCategory]);
 
   const handleResetFilters = () => {
+    voice.stopListening();
+    voice.clearError();
     setSearchQuery('');
     setSelectedCategory('All');
   };
@@ -106,17 +152,34 @@ export const ExploreMaterials: React.FC<ExploreMaterialsProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search materials or Pune area..."
-              className="w-full pl-10 pr-4 py-2.5 bg-[#F1F2F5] text-xs sm:text-sm text-[#252536] placeholder-[#8B8D98] rounded-xl border border-transparent focus:border-[#7561A8] focus:bg-white focus:outline-hidden transition-all"
+              placeholder={
+                voice.isListening
+                  ? 'Listening… speak a material or Pune area'
+                  : 'Search materials or Pune area...'
+              }
+              className={`w-full pl-10 pr-24 py-2.5 bg-[#F1F2F5] text-xs sm:text-sm text-[#252536] placeholder-[#8B8D98] rounded-xl border focus:bg-white focus:outline-hidden transition-all ${
+                voice.isListening
+                  ? 'border-red-400 ring-2 ring-red-100 bg-white'
+                  : 'border-transparent focus:border-[#7561A8]'
+              }`}
             />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#8B8D98] hover:text-[#252536]"
-              >
-                Clear
-              </button>
-            )}
+            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="p-1 text-[#8B8D98] hover:text-[#252536] rounded-md transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <VoiceSearchButton
+                isListening={voice.isListening}
+                isSupported={voice.isSupported}
+                onClick={voice.toggleListening}
+              />
+            </div>
           </div>
 
           <div className="flex items-center justify-between sm:justify-end gap-3 text-xs text-[#8B8D98] px-1">
@@ -135,6 +198,58 @@ export const ExploreMaterials: React.FC<ExploreMaterialsProps> = ({
             )}
           </div>
         </div>
+
+        {/* Voice Search Live Status / Error Strip */}
+        {(voice.isListening || voice.error) && (
+          <div
+            className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs ${
+              voice.error
+                ? 'bg-amber-50 border border-amber-200 text-amber-900'
+                : 'bg-[#7561A8]/5 border border-[#7561A8]/20 text-[#51416F]'
+            }`}
+          >
+            {voice.error ? (
+              <div className="flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span>{voice.error}</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+                <span className="font-medium">
+                  Listening… try “bricks near Kharadi” or “cement Hinjawadi”
+                </span>
+              </div>
+            )}
+
+            <div className="flex items-center gap-1.5 ml-auto">
+              {voice.isListening &&
+                SPEECH_LANG_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    onClick={() => voice.setLang(opt.code)}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                      voice.lang === opt.code
+                        ? 'bg-[#7561A8] text-white'
+                        : 'bg-white text-[#51416F] border border-gray-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              {voice.error && (
+                <button
+                  type="button"
+                  onClick={voice.clearError}
+                  className="text-[11px] font-bold hover:underline"
+                >
+                  Dismiss
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {dynamicCategories.length > 1 && (
           <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
