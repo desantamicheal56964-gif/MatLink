@@ -14,10 +14,21 @@ const MAX_TURN_CHARS = 4000;
 const PLACEHOLDER_KEYS = new Set(['MY_GEMINI_API_KEY', 'your_gemini_api_key_here']);
 
 const resolveApiKey = (): string | null => {
-  const raw = process.env.GEMINI_API_KEY || '';
-  const cleaned = raw.trim().replace(/^["']|["']$/g, '');
-  if (!cleaned || PLACEHOLDER_KEYS.has(cleaned)) return null;
-  return cleaned;
+  const candidates = [
+    process.env.GEMINI_API_KEY,
+    process.env.gemini_api_key,
+    process.env.MATLINK_KEY,
+    process.env.GOOGLE_API_KEY,
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+  ];
+  for (const raw of candidates) {
+    if (typeof raw !== 'string') continue;
+    const cleaned = raw.trim().replace(/^["']|["']$/g, '');
+    if (cleaned && !PLACEHOLDER_KEYS.has(cleaned)) {
+      return cleaned;
+    }
+  }
+  return null;
 };
 
 // Initialize Gemini SDK with User-Agent header as required

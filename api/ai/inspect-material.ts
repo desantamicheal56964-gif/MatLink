@@ -3,9 +3,23 @@ import { GoogleGenAI, Type } from '@google/genai';
 const PLACEHOLDER_KEYS = new Set(['MY_GEMINI_API_KEY', 'your_gemini_api_key_here']);
 
 const getGeminiClient = () => {
-  const raw = process.env.GEMINI_API_KEY || '';
-  const apiKey = raw.trim().replace(/^["']|["']$/g, '');
-  if (!apiKey || PLACEHOLDER_KEYS.has(apiKey)) return null;
+  const candidates = [
+    process.env.GEMINI_API_KEY,
+    process.env.gemini_api_key,
+    process.env.MATLINK_KEY,
+    process.env.GOOGLE_API_KEY,
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY,
+  ];
+  let apiKey = '';
+  for (const raw of candidates) {
+    if (typeof raw !== 'string') continue;
+    const cleaned = raw.trim().replace(/^["']|["']$/g, '');
+    if (cleaned && !PLACEHOLDER_KEYS.has(cleaned)) {
+      apiKey = cleaned;
+      break;
+    }
+  }
+  if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
