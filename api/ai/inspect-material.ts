@@ -1,14 +1,11 @@
 import { GoogleGenAI, Type } from '@google/genai';
 
+const PLACEHOLDER_KEYS = new Set(['MY_GEMINI_API_KEY', 'your_gemini_api_key_here']);
+
 const getGeminiClient = () => {
-  const raw =
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_API_KEY ||
-    process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
-    process.env.API_KEY ||
-    '';
+  const raw = process.env.GEMINI_API_KEY || '';
   const apiKey = raw.trim().replace(/^["']|["']$/g, '');
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
+  if (!apiKey || PLACEHOLDER_KEYS.has(apiKey)) return null;
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
@@ -224,8 +221,8 @@ CRITICAL RULES:
     const analysis = analyzeImageBufferWithML(cleanBase64, sampleType);
     return res.status(200).json(analysis);
   } catch (error: any) {
-    console.error('Fatal error in material inspector API:', error);
-    return res.status(500).json({ error: error.message || 'Inspection failed' });
+    console.error('Error in material inspector API:', error?.message || 'Inspection failed');
+    return res.status(500).json({ error: 'Material inspection failed. Please try again.' });
   }
 }
 

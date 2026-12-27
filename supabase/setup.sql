@@ -1,7 +1,7 @@
 -- ============================================================================
 -- MATLINK: COMPLETE SUPABASE SETUP SCRIPT (SCHEMA + AUTH TRIGGER + RLS + SEED)
 -- Run this entire script once in your Supabase Dashboard -> SQL Editor
--- Project ID: ltxxdyepdgvvabxvitqt
+-- Project ID: jfclkwimnpixijyfrihs
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";

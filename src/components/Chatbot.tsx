@@ -23,6 +23,8 @@ interface ChatMessage {
   isError?: boolean;
 }
 
+const MAX_INPUT_LENGTH = 2000;
+
 const SUGGESTED_QUESTIONS = [
   'How do I list surplus materials in Seller Mode?',
   'Estimate cement & steel for a 1,000 sq.ft RCC slab',
@@ -111,8 +113,14 @@ export const Chatbot: React.FC<{ onNavigate?: (page: string) => void }> = ({ onN
     setLastError(null);
 
     try {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error(
+          'You appear to be offline. Please reconnect to the internet and click Retry.'
+        );
+      }
+
       const fetchChatbot = () =>
-        fetch('/api/ai/chatbot', {
+        fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           cache: 'no-store',
@@ -179,14 +187,38 @@ export const Chatbot: React.FC<{ onNavigate?: (page: string) => void }> = ({ onN
               }
 
               if (payload.error) {
-                throw new Error(payload.error);
+                throw new Error(
+                  typeof payload.error === 'string'
+                    ? payload.error
+                    : 'MatLink AI encountered an error while responding.'
+                );
               }
-              if (payload.delta) {
+              if (typeof payload.delta === 'string' && payload.delta.length > 0) {
                 accumulated += payload.delta;
                 setMessages((prev) =>
                   prev.map((m) => (m.id === assistantMsgId ? { ...m, content: accumulated } : m))
                 );
               }
+            }
+          }
+        }
+
+        // Flush any trailing SSE event without a final blank line
+        if (sseBuffer.trim().startsWith('data: ')) {
+          try {
+            const payload = JSON.parse(sseBuffer.trim().slice(6));
+            if (payload?.error) {
+              throw new Error(String(payload.error));
+            }
+            if (typeof payload?.delta === 'string' && payload.delta.length > 0) {
+              accumulated += payload.delta;
+              setMessages((prev) =>
+                prev.map((m) => (m.id === assistantMsgId ? { ...m, content: accumulated } : m))
+              );
+            }
+          } catch (trailingErr: any) {
+            if (trailingErr?.message && !(trailingErr instanceof SyntaxError)) {
+              throw trailingErr;
             }
           }
         }
@@ -207,7 +239,7 @@ export const Chatbot: React.FC<{ onNavigate?: (page: string) => void }> = ({ onN
         return;
       }
 
-      // Standard JSON fallback path
+      // Standard / simulated JSON fallback path
       const rawText = await response.text();
       let data: any = null;
       try {
@@ -221,15 +253,33 @@ export const Chatbot: React.FC<{ onNavigate?: (page: string) => void }> = ({ onN
       }
 
       if (!response.ok) {
+        if (response.status === 429) {
+          throw new Error(
+            data?.error || 'Too many requests right now. Please wait a moment and click Retry.'
+          );
+        }
+        if (response.status === 401) {
+          throw new Error(
+            data?.error ||
+              'MatLink AI could not authenticate with the server AI service. Please verify GEMINI_API_KEY.'
+          );
+        }
         throw new Error(data?.error || `Server returned status ${response.status}`);
       }
+
+      const replyContent =
+        typeof data?.reply === 'string' && data.reply.trim()
+          ? data.reply
+          : typeof data?.message === 'string' && data.message.trim()
+          ? data.message
+          : 'How else can MatLink AI assist you today?';
 
       setMessages((prev) => [
         ...prev,
         {
           id: assistantMsgId,
           role: 'assistant',
-          content: data?.reply || 'How else can MatLink AI assist you today?',
+          content: replyContent,
           timestamp,
         },
       ]);
@@ -237,7 +287,13 @@ export const Chatbot: React.FC<{ onNavigate?: (page: string) => void }> = ({ onN
       if (err?.name === 'AbortError') {
         return;
       }
-      const errMsg = err?.message || 'Unable to reach MatLink AI right now.';
+      const rawMsg = typeof err?.message === 'string' ? err.message : '';
+      const isNetworkErr =
+        err instanceof TypeError ||
+        /failed to fetch|networkerror|load failed|network request failed/i.test(rawMsg);
+      const errMsg = isNetworkErr
+        ? 'You appear to be offline or unable to reach the server. Please check your connection and click Retry.'
+        : rawMsg || 'Unable to reach MatLink AI right now.';
       setLastError(errMsg);
       setMessages((prev) => {
         const filtered = prev.filter(
@@ -263,6 +319,11 @@ export const Chatbot: React.FC<{ onNavigate?: (page: string) => void }> = ({ onN
   const handleSend = async (messageToSend?: string) => {
     const text = (messageToSend ?? input).trim();
     if (!text || loading) return;
+
+    if (text.length > MAX_INPUT_LENGTH) {
+      setLastError(`Please keep your message under ${MAX_INPUT_LENGTH} characters.`);
+      return;
+    }
 
     const userMessage: ChatMessage = {
       id: `usr_${Date.now()}`,
@@ -686,6 +747,7 @@ export const Chatbot: React.FC<{ onNavigate?: (page: string) => void }> = ({ onN
               <textarea
                 ref={textareaRef}
                 rows={1}
+                maxLength={MAX_INPUT_LENGTH}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -718,9 +780,16 @@ export const Chatbot: React.FC<{ onNavigate?: (page: string) => void }> = ({ onN
                 </button>
               )}
             </div>
-            <p className="text-[9px] text-center text-[#8B8D98] mt-1.5">
-              MatLink AI can make mistakes. Verify structural specifications with a site engineer.
-            </p>
+            <div className="flex items-center justify-between mt-1.5 px-1">
+              <p className="text-[9px] text-[#8B8D98] mx-auto">
+                MatLink AI can make mistakes. Verify structural specifications with a site engineer.
+              </p>
+              {input.length >= 1600 && (
+                <span className="text-[9px] text-[#51416F] font-medium shrink-0 ml-2">
+                  {input.length}/{MAX_INPUT_LENGTH}
+                </span>
+              )}
+            </div>
           </div>
         </div>
       )}

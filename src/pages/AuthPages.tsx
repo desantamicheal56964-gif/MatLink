@@ -79,6 +79,7 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode: initialMode, onNavig
         }
         if (res.schemaMissing) {
           setSchemaMissing(true);
+          return;
         }
         onNavigate('dashboard');
       } else if (currentMode === 'signup') {
@@ -103,6 +104,9 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode: initialMode, onNavig
             res.message ||
               'Registration saved! Please check your email inbox to confirm your account before signing in.'
           );
+          return;
+        }
+        if (res.schemaMissing) {
           return;
         }
         onNavigate('dashboard');
@@ -201,13 +205,20 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode: initialMode, onNavig
         {schemaMissing && (
           <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-left">
             <Database className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-            <div className="text-xs text-amber-800 space-y-1">
+            <div className="text-xs text-amber-800 space-y-2 flex-1">
               <p className="font-bold">Supabase Tables Setup Needed</p>
               <p className="leading-relaxed">
                 Run <code className="font-mono bg-amber-100 px-1 rounded">supabase/setup.sql</code>{' '}
                 in your Supabase SQL Editor so <code className="font-mono">profiles</code> and{' '}
                 <code className="font-mono">sign_in_logs</code> store every registration.
               </p>
+              <button
+                type="button"
+                onClick={() => onNavigate('dashboard')}
+                className="px-3 py-1.5 rounded-xl bg-amber-200/80 hover:bg-amber-300 text-amber-950 font-bold text-[11px] transition-colors"
+              >
+                Continue to Dashboard
+              </button>
             </div>
           </div>
         )}

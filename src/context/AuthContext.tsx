@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { UserProfile, UserRole } from '../types';
 import { db, supabase } from '../services/db';
@@ -65,6 +65,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<UserProfile | null>(null);
   const [availableProfiles, setAvailableProfiles] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const manualAuthRef = useRef(false);
 
   // Load Supabase session or fallback demo profile
   useEffect(() => {
@@ -143,7 +144,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(resolved);
           localStorage.setItem(CURRENT_USER_KEY, resolved.id);
           localStorage.removeItem(LOGGED_OUT_KEY);
-          if (event === 'SIGNED_IN') {
+          if (event === 'SIGNED_IN' && !manualAuthRef.current) {
             await db.syncSupabaseUserRecord(resolved, 'signin');
             setAvailableProfiles(await db.getProfiles());
           }
@@ -169,51 +170,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { ok: false, error: 'Please enter your password to sign in.' };
       }
 
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: cleanEmail,
-        password,
-      });
+      manualAuthRef.current = true;
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
 
-      if (error) {
-        const lowerMsg = error.message.toLowerCase();
-        if (lowerMsg.includes('email not confirmed')) {
-          return {
-            ok: false,
-            needsEmailConfirmation: true,
-            error:
-              'Your email address is not confirmed yet. Please check your inbox for the verification link or click resend below.',
-          };
-        }
-        if (lowerMsg.includes('invalid login credentials')) {
-          return {
-            ok: false,
-            error:
-              'Invalid email or password. If you are new to MatLink, please switch to Sign Up to create an account.',
-          };
-        }
-        return { ok: false, error: error.message };
-      }
-
-      if (data.user) {
-        const existingProfile = await db.getProfileById(data.user.id);
-        const resolved = buildProfileFromSupabaseUser(data.user, existingProfile);
-        const syncRes = await db.syncSupabaseUserRecord(resolved, 'signin');
-
-        setUser(resolved);
-        localStorage.setItem(CURRENT_USER_KEY, resolved.id);
-        localStorage.removeItem(LOGGED_OUT_KEY);
-        setAvailableProfiles(await db.getProfiles());
-
-        if (syncRes.schemaMissing) {
-          return {
-            ok: true,
-            schemaMissing: true,
-            message:
-              'Signed in with Supabase Auth, but your Supabase database tables (profiles / sign_in_logs) have not been created yet.',
-          };
+        if (error) {
+          const lowerMsg = error.message.toLowerCase();
+          if (lowerMsg.includes('email not confirmed')) {
+            return {
+              ok: false,
+              needsEmailConfirmation: true,
+              error:
+                'Your email address is not confirmed yet. Please check your inbox for the verification link or click resend below.',
+            };
+          }
+          if (lowerMsg.includes('invalid login credentials')) {
+            return {
+              ok: false,
+              error:
+                'Invalid email or password. If you are new to MatLink, please switch to Sign Up to create an account.',
+            };
+          }
+          return { ok: false, error: error.message };
         }
 
-        return { ok: true };
+        if (data.user) {
+          const existingProfile = await db.getProfileById(data.user.id);
+          const resolved = buildProfileFromSupabaseUser(data.user, existingProfile);
+          const syncRes = await db.syncSupabaseUserRecord(resolved, 'signin');
+
+          setUser(resolved);
+          localStorage.setItem(CURRENT_USER_KEY, resolved.id);
+          localStorage.removeItem(LOGGED_OUT_KEY);
+          setAvailableProfiles(await db.getProfiles());
+
+          if (syncRes.schemaMissing) {
+            return {
+              ok: true,
+              schemaMissing: true,
+              message:
+                'Signed in with Supabase Auth, but your Supabase database tables (profiles / sign_in_logs) have not been created yet.',
+            };
+          }
+
+          return { ok: true };
+        }
+      } finally {
+        manualAuthRef.current = false;
       }
     }
 
@@ -261,63 +267,68 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { ok: false, error: 'Password must be at least 6 characters long.' };
       }
 
-      const { data: authData, error } = await supabase.auth.signUp({
-        email: cleanEmail,
-        password: data.password,
-        options: {
-          emailRedirectTo: window.location.origin,
-          data: {
-            full_name: cleanName,
-            phone_number: cleanPhone || null,
-            user_type: data.user_type || 'both',
-            company_name: cleanCompany || null,
-          },
-        },
-      });
-
-      if (error) {
-        return { ok: false, error: error.message };
-      }
-
-      const tableStatus = await db.checkSupabaseTablesReady();
-      const schemaMissing = !tableStatus.ready;
-
-      if (authData.user && authData.session) {
-        const resolved = buildProfileFromSupabaseUser(authData.user, {
-          id: authData.user.id,
+      manualAuthRef.current = true;
+      try {
+        const { data: authData, error } = await supabase.auth.signUp({
           email: cleanEmail,
-          full_name: cleanName,
-          phone_number: cleanPhone,
-          user_type: data.user_type,
-          company_name: cleanCompany,
-          is_verified: true,
+          password: data.password,
+          options: {
+            emailRedirectTo: window.location.origin,
+            data: {
+              full_name: cleanName,
+              phone_number: cleanPhone || null,
+              user_type: data.user_type || 'both',
+              company_name: cleanCompany || null,
+            },
+          },
         });
 
-        await db.syncSupabaseUserRecord(resolved, 'signup');
-        setUser(resolved);
-        localStorage.setItem(CURRENT_USER_KEY, resolved.id);
-        localStorage.removeItem(LOGGED_OUT_KEY);
-        setAvailableProfiles(await db.getProfiles());
+        if (error) {
+          return { ok: false, error: error.message };
+        }
 
-        return {
-          ok: true,
-          schemaMissing,
-        };
+        const tableStatus = await db.checkSupabaseTablesReady();
+        const schemaMissing = !tableStatus.ready;
+
+        if (authData.user && authData.session) {
+          const resolved = buildProfileFromSupabaseUser(authData.user, {
+            id: authData.user.id,
+            email: cleanEmail,
+            full_name: cleanName,
+            phone_number: cleanPhone,
+            user_type: data.user_type,
+            company_name: cleanCompany,
+            is_verified: true,
+          });
+
+          await db.syncSupabaseUserRecord(resolved, 'signup');
+          setUser(resolved);
+          localStorage.setItem(CURRENT_USER_KEY, resolved.id);
+          localStorage.removeItem(LOGGED_OUT_KEY);
+          setAvailableProfiles(await db.getProfiles());
+
+          return {
+            ok: true,
+            schemaMissing,
+          };
+        }
+
+        // When Supabase has email confirmation enabled, session is null until verified.
+        // Note: DB trigger `on_auth_user_created` stores the user in `public.profiles` & `public.sign_in_logs` immediately.
+        if (authData.user && !authData.session) {
+          return {
+            ok: true,
+            needsEmailConfirmation: true,
+            schemaMissing,
+            message:
+              'Your account has been created in Supabase! Please check your email inbox and click the confirmation link to sign in.',
+          };
+        }
+
+        return { ok: false, error: 'Could not complete registration. Please try again.' };
+      } finally {
+        manualAuthRef.current = false;
       }
-
-      // When Supabase has email confirmation enabled, session is null until verified.
-      // Note: DB trigger `on_auth_user_created` stores the user in `public.profiles` & `public.sign_in_logs` immediately.
-      if (authData.user && !authData.session) {
-        return {
-          ok: true,
-          needsEmailConfirmation: true,
-          schemaMissing,
-          message:
-            'Your account has been created in Supabase! Please check your email inbox and click the confirmation link to sign in.',
-        };
-      }
-
-      return { ok: false, error: 'Could not complete registration. Please try again.' };
     }
 
     // Local fallback when Supabase is not configured

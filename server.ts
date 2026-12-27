@@ -4,7 +4,8 @@ import type { Request, Response, NextFunction } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import chatbotHandler from './api/ai/chatbot.ts';
+import chatHandler from './api/chat.ts';
+import healthHandler from './api/health.ts';
 import inspectMaterialHandler from './api/ai/inspect-material.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -25,17 +26,30 @@ async function startServer() {
   const defaultAppPort = Number(process.env.DEFAULT_APP_PORT) || 3000;
   const PORT = envPort && envPort !== nginxPort ? envPort : defaultAppPort;
 
+  // Respect X-Forwarded-For from Cloud Run / reverse proxies so rate limiting uses client IP
+  app.set('trust proxy', 1);
+
   // Parse JSON request bodies (supports compressed base64 images up to 15MB)
   app.use(express.json({ limit: '15mb' }));
 
-  // Health check endpoint
-  app.get('/api/health', (_req: Request, res: Response) => {
-    res.status(200).json({ status: 'ok', service: 'matlink-pune-api' });
+  // Prevent browser /favicon.ico 404s
+  app.get('/favicon.ico', (_req: Request, res: Response) => {
+    res.status(204).end();
   });
 
-  // AI API Routes (wrapped so async errors always reach the JSON error handler)
+  // Health check endpoint (shared with Vercel api/health.ts)
+  app.get('/api/health', (req: Request, res: Response) => {
+    return healthHandler(req, res);
+  });
+
+  // Primary AI chat endpoint (plus /api/ai/chatbot alias for backward compatibility)
+  // Rate limiting and input validation live inside the shared handler so Vercel and Express behave identically
+  app.all('/api/chat', (req: Request, res: Response, next: NextFunction) => {
+    Promise.resolve(chatHandler(req, res)).catch(next);
+  });
+
   app.all('/api/ai/chatbot', (req: Request, res: Response, next: NextFunction) => {
-    Promise.resolve(chatbotHandler(req, res)).catch(next);
+    Promise.resolve(chatHandler(req, res)).catch(next);
   });
 
   app.all('/api/ai/inspect-material', (req: Request, res: Response, next: NextFunction) => {
@@ -74,7 +88,11 @@ async function startServer() {
     const vitePromise = import('vite')
       .then(({ createServer: createViteServer }) =>
         createViteServer({
-          server: { middlewareMode: true },
+          server: {
+            middlewareMode: true,
+            hmr: false,
+            ws: false,
+          },
           appType: 'spa',
         })
       )
@@ -89,6 +107,22 @@ async function startServer() {
       try {
         const vite = await vitePromise;
         if (vite) {
+          // Vite 8 injects /@vite/client and connects to ws://host:24678 even when hmr/ws are false
+          // in middlewareMode. Disable the WebSocket connect call while preserving all client exports.
+          if (req.path === '/@vite/client') {
+            const result = await vite.transformRequest('/@vite/client');
+            if (result?.code) {
+              const patchedCode = result.code
+                .replace(
+                  /transport\.connect\(\s*createHMRHandler\(handleMessage\)\s*\);?/,
+                  '/* HMR WebSocket disabled */'
+                )
+                .replace(/wsTransport\.send\(data\);?/, '/* no-op when HMR WebSocket is disabled */');
+              res.status(200).setHeader('Content-Type', 'application/javascript; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-cache');
+              return res.end(patchedCode);
+            }
+          }
           return vite.middlewares(req, res, next);
         }
         return next();

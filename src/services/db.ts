@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { supabase, isSupabaseConfigured } from './supabase';
 import {
   UserProfile,
   ConstructionSite,
@@ -10,25 +10,7 @@ import {
   MaterialCategory,
 } from '../types';
 
-// Check if live Supabase keys are configured
-const supabaseUrl =
-  import.meta.env.VITE_SUPABASE_URL || 'https://ltxxdyepdgvvabxvitqt.supabase.co';
-const supabaseAnonKey =
-  import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_cOV0Yo3sWUdethXqeRQKyQ_ov7zapny';
-
-export const isSupabaseConfigured = Boolean(
-  supabaseUrl && supabaseUrl.startsWith('https://') && supabaseAnonKey
-);
-
-export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-      },
-    })
-  : null;
+export { supabase, isSupabaseConfigured };
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (val?: string | null): boolean => Boolean(val && UUID_REGEX.test(val));
