@@ -114,7 +114,7 @@ export const Footer: React.FC<FooterProps> = ({
                     onClick={() => onNavigate('impact')}
                     className="hover:text-[#72B9E8] transition-colors"
                   >
-                    Environmental Impact
+                    Marketplace Overview
                   </button>
                 </li>
               </ul>

@@ -98,7 +98,6 @@ export const MaterialDetails: React.FC<MaterialDetailsProps> = ({ materialId, on
     : 0;
   const totalOfferedPrice = requestQty * material.selling_price;
   const totalMarketPrice = requestQty * material.original_market_price;
-  const totalSavings = Math.max(0, totalMarketPrice - totalOfferedPrice);
 
   const handleSendPurchaseRequest = async () => {
     if (!user) {
@@ -447,12 +446,6 @@ export const MaterialDetails: React.FC<MaterialDetailsProps> = ({ materialId, on
                     <span>Total Price ({requestQty} {material.unit}):</span>
                     <span className="text-[#7561A8] tabular-nums">₹{totalOfferedPrice.toLocaleString('en-IN')}</span>
                   </div>
-                  {hasRetailComparison && (
-                    <div className="flex justify-between text-emerald-700 font-semibold pt-1 border-t border-purple-200">
-                      <span>Estimated Money Saved:</span>
-                      <span className="tabular-nums">₹{totalSavings.toLocaleString('en-IN')} ({savingsPercent}%)</span>
-                    </div>
-                  )}
                 </div>
 
                 {requestError && (

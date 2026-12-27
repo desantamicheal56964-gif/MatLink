@@ -4,11 +4,9 @@ import {
   PlusCircle,
   MapPin,
   BarChart3,
-  Recycle,
   Users,
   Building,
   CheckCircle2,
-  DollarSign,
   ArrowRight,
   Layers,
   Leaf,
@@ -100,7 +98,7 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ onNavigate }) => {
               className="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-white/15 hover:bg-white/25 text-white border border-white/20 flex items-center gap-1.5 transition-all"
             >
               <BarChart3 className="w-4 h-4" />
-              View Impact Dashboard
+              View Overview
             </button>
           </div>
         </div>
@@ -109,7 +107,7 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ onNavigate }) => {
         <div className="absolute right-0 top-0 bottom-0 w-1/3 opacity-10 bg-radial from-white to-transparent pointer-events-none" />
       </div>
 
-      {/* 2. EIGHT REQUIRED DASHBOARD CARDS (LIVE DATA FROM DATABASE) */}
+      {/* 2. LIVE DASHBOARD METRICS */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-display font-bold text-lg text-[#252536] flex items-center gap-2">
@@ -119,7 +117,7 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ onNavigate }) => {
           <span className="text-xs text-[#8B8D98]">Live database aggregation</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           {/* Card 1: Total Active Material Listings */}
           <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs hover:border-[#7561A8]/30 transition-colors">
             <div className="flex items-center justify-between mb-2">
@@ -188,48 +186,6 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ onNavigate }) => {
               {loading ? '...' : metrics?.totalSuccessfulTransactions}
             </p>
             <p className="text-[11px] text-[#8B8D98] mt-1">Verified handovers completed</p>
-          </div>
-
-          {/* Card 6: Total Money Saved */}
-          <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs hover:border-[#7561A8]/30 transition-colors">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#8B8D98]">Total Money Saved</span>
-              <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                <DollarSign className="w-4 h-4" />
-              </div>
-            </div>
-            <p className="text-2xl font-black text-[#7561A8] tabular-nums">
-              {loading ? '...' : `₹${(metrics?.totalMoneySaved ?? 0).toLocaleString('en-IN')}`}
-            </p>
-            <p className="text-[11px] text-[#8B8D98] font-medium mt-1">No demo orders sold yet</p>
-          </div>
-
-          {/* Card 7: Total Material Reused */}
-          <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs hover:border-[#7561A8]/30 transition-colors">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#8B8D98]">Total Material Reused</span>
-              <div className="w-9 h-9 rounded-xl bg-green-50 text-green-600 flex items-center justify-center">
-                <Recycle className="w-4 h-4" />
-              </div>
-            </div>
-            <p className="text-2xl font-black text-emerald-600">
-              {loading ? '...' : `${((metrics?.totalMaterialReusedKg || 0) / 1000).toFixed(1)} MT`}
-            </p>
-            <p className="text-[11px] text-[#8B8D98] mt-1">Metric tons recirculated</p>
-          </div>
-
-          {/* Card 8: Estimated Waste Reduced */}
-          <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs hover:border-[#7561A8]/30 transition-colors">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#8B8D98]">Estimated Waste Reduced</span>
-              <div className="w-9 h-9 rounded-xl bg-purple-50 text-[#51416F] flex items-center justify-center">
-                <Leaf className="w-4 h-4" />
-              </div>
-            </div>
-            <p className="text-2xl font-black text-[#51416F]">
-              {loading ? '...' : `${((metrics?.estimatedWasteReducedKg || 0) / 1000).toFixed(1)} Tons`}
-            </p>
-            <p className="text-[11px] text-emerald-600 font-medium mt-1">Diverted from Pune landfills</p>
           </div>
         </div>
       </div>

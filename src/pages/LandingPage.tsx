@@ -11,7 +11,6 @@ import {
   ChevronDown,
   Layers,
   Recycle,
-  DollarSign,
 } from 'lucide-react';
 import { db } from '../services/db';
 import { MaterialListing, PlatformMetrics } from '../types';
@@ -109,9 +108,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
             {/* Quick Proof Highlights */}
             <div className="pt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-xl mx-auto text-left">
               <div className="bg-white/80 p-3 rounded-xl border border-gray-100 shadow-2xs">
-                <p className="text-[11px] text-[#8B8D98]">Waste Diverted</p>
+                <p className="text-[11px] text-[#8B8D98]">Active Listings</p>
                 <p className="text-base font-bold text-emerald-600 tabular-nums">
-                  {metrics ? `${(metrics.totalMaterialReusedKg / 1000).toFixed(1)} Tons` : '0.0 Tons'}
+                  {metrics?.totalActiveListings ?? 0} Available
                 </p>
               </div>
               <div className="bg-white/80 p-3 rounded-xl border border-gray-100 shadow-2xs">
@@ -465,54 +464,45 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
         </div>
       </section>
 
-      {/* 6. ECONOMIC & ENVIRONMENTAL IMPACT */}
+      {/* 6. LIVE MARKETPLACE SNAPSHOT */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-gradient-to-br from-emerald-50 via-[#F1F2F5] to-purple-50 rounded-3xl p-6 sm:p-10 border border-emerald-100 shadow-xs">
+        <div className="bg-gradient-to-br from-[#F1F2F5] via-white to-purple-50 rounded-3xl p-6 sm:p-10 border border-gray-200/80 shadow-xs">
           <div className="text-center max-w-2xl mx-auto space-y-2 mb-8">
-            <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">Measurable Sustainability</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-[#7561A8]">Live Activity</span>
             <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#252536]">
-              Real Economic & Environmental Impact
+              Pune Marketplace Snapshot
             </h2>
             <p className="text-xs sm:text-sm text-[#8B8D98]">
-              Calculated dynamically from verified completed reuse transactions across Pune.
+              Live counts from active listings, construction sites, and orders across Pune.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs text-center space-y-1">
-              <DollarSign className="w-7 h-7 text-[#7561A8] mx-auto mb-1" />
+              <ShoppingBag className="w-7 h-7 text-[#7561A8] mx-auto mb-1" />
               <p className="text-2xl font-black text-[#252536] tabular-nums">
-                ₹{(metrics?.totalMoneySaved ?? 0).toLocaleString('en-IN')}
+                {metrics?.totalActiveListings ?? 0}
               </p>
-              <p className="text-xs font-bold text-[#51416F]">Total Money Saved by Buyers</p>
-              <p className="text-[10px] text-[#8B8D98]">Calculated from verified completed orders</p>
+              <p className="text-xs font-bold text-[#51416F]">Active Material Listings</p>
+              <p className="text-[10px] text-[#8B8D98]">Ready to browse in Pune</p>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs text-center space-y-1">
-              <Recycle className="w-7 h-7 text-emerald-600 mx-auto mb-1" />
+              <MapPin className="w-7 h-7 text-emerald-600 mx-auto mb-1" />
               <p className="text-2xl font-black text-emerald-600 tabular-nums">
-                {metrics ? `${(metrics.totalMaterialReusedKg / 1000).toFixed(1)} Tons` : '0.0 Tons'}
+                {metrics?.activeConstructionSitesCount ?? 0}
               </p>
-              <p className="text-xs font-bold text-[#51416F]">Construction Waste Diverted</p>
-              <p className="text-[10px] text-[#8B8D98]">Diverted from Pune municipal dump yards</p>
-            </div>
-
-            <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs text-center space-y-1">
-              <Leaf className="w-7 h-7 text-teal-600 mx-auto mb-1" />
-              <p className="text-2xl font-black text-teal-700 tabular-nums">
-                {metrics ? `${(metrics.co2DivertedKg / 1000).toFixed(1)} MT` : '0.0 MT'}
-              </p>
-              <p className="text-xs font-bold text-[#51416F]">Embodied CO2 Avoided</p>
-              <p className="text-[10px] text-[#8B8D98]">By avoiding virgin cement/steel manufacturing</p>
+              <p className="text-xs font-bold text-[#51416F]">Active Construction Sites</p>
+              <p className="text-[10px] text-[#8B8D98]">Mapped across Pune areas</p>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs text-center space-y-1">
               <Building className="w-7 h-7 text-[#72B9E8] mx-auto mb-1" />
               <p className="text-2xl font-black text-[#252536] tabular-nums">
-                {metrics?.totalSuccessfulTransactions ?? 0} Orders
+                {metrics?.totalSuccessfulTransactions ?? 0}
               </p>
-              <p className="text-xs font-bold text-[#51416F]">Materials Sold (Demo)</p>
-              <p className="text-[10px] text-[#8B8D98]">No materials sold in demo yet</p>
+              <p className="text-xs font-bold text-[#51416F]">Completed Orders</p>
+              <p className="text-[10px] text-[#8B8D98]">Confirmed material handovers</p>
             </div>
           </div>
 
@@ -521,7 +511,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate }) => {
               onClick={() => onNavigate('impact')}
               className="text-xs sm:text-sm font-semibold text-[#7561A8] hover:text-[#51416F] inline-flex items-center gap-1.5"
             >
-              Explore Full Environmental & Economic Impact Dashboard
+              View Marketplace Overview
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

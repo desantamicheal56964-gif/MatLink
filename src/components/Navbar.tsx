@@ -73,7 +73,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: 'explore', label: 'Marketplace', icon: ShoppingBag },
     { id: 'map', label: 'Site Map', icon: MapPin },
     { id: 'inspector', label: 'AI Inspector', icon: Sparkles },
-    { id: 'impact', label: 'Impact', icon: BarChart3 },
+    { id: 'impact', label: 'Overview', icon: BarChart3 },
   ];
 
   const navLinks = portalMode === 'seller' ? sellerNavLinks : portalMode === 'buyer' ? buyerNavLinks : [];

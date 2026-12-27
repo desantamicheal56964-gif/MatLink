@@ -1,14 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   FileText,
-  DollarSign,
-  Recycle,
-  CheckCircle,
   Download,
-  Calendar,
-  Building,
-  ArrowRight,
-  TrendingUp,
 } from 'lucide-react';
 import { db } from '../services/db';
 import { useAuth } from '../context/AuthContext';
@@ -38,10 +31,8 @@ export const MyTransactions: React.FC<{ onNavigate: (page: string) => void }> = 
   }, [user]);
 
   const totalValue = transactions.reduce((sum, t) => sum + t.total_price, 0);
-  const totalSaved = transactions.reduce((sum, t) => sum + t.money_saved, 0);
-  const totalWasteKg = transactions.reduce((sum, t) => sum + t.waste_diverted_kg, 0);
 
-  const handlePrintReceipt = (tx: Transaction) => {
+  const handlePrintReceipt = () => {
     window.print();
   };
 
@@ -52,41 +43,33 @@ export const MyTransactions: React.FC<{ onNavigate: (page: string) => void }> = 
         <div>
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#7561A8] mb-1">
             <FileText className="w-4 h-4" />
-            Audited Ledger
+            Order History
           </div>
           <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-[#252536]">
-            Transaction History & Savings Receipts
+            Transaction History & Receipts
           </h1>
           <p className="text-xs sm:text-sm text-[#8B8D98] mt-1">
-            Complete record of verified construction material handovers with economic savings and landfill diversion metrics.
+            Complete record of completed construction material orders.
           </p>
         </div>
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs space-y-1">
-          <span className="text-xs font-semibold text-[#8B8D98]">Total Exchanged Value</span>
+          <span className="text-xs font-semibold text-[#8B8D98]">Total Order Value</span>
           <p className="text-2xl font-black text-[#252536]">
             ₹{totalValue.toLocaleString('en-IN')}
           </p>
-          <p className="text-[11px] text-[#8B8D98]">Across {transactions.length} verified handovers</p>
+          <p className="text-[11px] text-[#8B8D98]">Across {transactions.length} completed orders</p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs space-y-1">
-          <span className="text-xs font-semibold text-[#8B8D98]">Total Money Saved</span>
+          <span className="text-xs font-semibold text-[#8B8D98]">Completed Orders</span>
           <p className="text-2xl font-black text-[#7561A8]">
-            ₹{totalSaved.toLocaleString('en-IN')}
+            {transactions.length}
           </p>
-          <p className="text-[11px] text-emerald-600 font-semibold">Direct buyer procurement savings</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs space-y-1">
-          <span className="text-xs font-semibold text-[#8B8D98]">Waste Diverted from Landfills</span>
-          <p className="text-2xl font-black text-emerald-600">
-            {(totalWasteKg / 1000).toFixed(2)} MT
-          </p>
-          <p className="text-[11px] text-[#8B8D98]">Metric tons of C&D waste recycled</p>
+          <p className="text-[11px] text-[#8B8D98]">Confirmed material handovers</p>
         </div>
       </div>
 
@@ -125,24 +108,15 @@ export const MyTransactions: React.FC<{ onNavigate: (page: string) => void }> = 
                     <span>•</span>
                     <span>Date: {new Date(tx.completion_date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                   </div>
-
-                  <div className="text-xs text-emerald-700 flex items-center gap-3 pt-1">
-                    <span>Landfill Waste Diverted: <strong>{tx.waste_diverted_kg} kg</strong></span>
-                    <span>•</span>
-                    <span>CO₂ Avoided: <strong>{Math.round(tx.waste_diverted_kg * 0.82)} kg</strong></span>
-                  </div>
                 </div>
 
                 <div className="text-left md:text-right shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-gray-100 space-y-1">
-                  <span className="text-[10px] text-[#8B8D98] block">Total Transacted Price</span>
+                  <span className="text-[10px] text-[#8B8D98] block">Total Order Price</span>
                   <p className="text-base font-extrabold text-[#252536]">
                     ₹{tx.total_price.toLocaleString('en-IN')}
                   </p>
-                  <p className="text-xs font-bold text-emerald-600">
-                    Saved ₹{tx.money_saved.toLocaleString('en-IN')}
-                  </p>
                   <button
-                    onClick={() => handlePrintReceipt(tx)}
+                    onClick={handlePrintReceipt}
                     className="text-[11px] font-semibold text-[#7561A8] hover:underline inline-flex items-center gap-1"
                   >
                     <Download className="w-3 h-3" />

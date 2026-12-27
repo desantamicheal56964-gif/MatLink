@@ -4,7 +4,6 @@ import {
   Clock,
   CheckCircle,
   XCircle,
-  DollarSign,
   MapPin,
   Phone,
   ArrowRight,
@@ -14,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../services/db';
-import { PurchaseRequest, MaterialListing, Transaction } from '../types';
+import { PurchaseRequest, MaterialListing } from '../types';
 
 interface BuyerDashboardProps {
   onNavigate: (page: string, params?: any) => void;
@@ -23,7 +22,6 @@ interface BuyerDashboardProps {
 export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({ onNavigate }) => {
   const { user } = useAuth();
   const [requests, setRequests] = useState<PurchaseRequest[]>([]);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [recommendedMaterials, setRecommendedMaterials] = useState<MaterialListing[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -34,12 +32,6 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({ onNavigate }) =>
       (r) => r.buyer_id === user?.id || user?.user_type === 'both' || user?.user_type === 'buyer'
     );
     setRequests(myReqs);
-
-    const allTxs = await db.getTransactions();
-    const myTxs = allTxs.filter(
-      (t) => t.buyer_id === user?.id || user?.user_type === 'both' || user?.user_type === 'buyer'
-    );
-    setTransactions(myTxs);
 
     const allMats = await db.getMaterials();
     setRecommendedMaterials(allMats.filter((m) => m.status === 'available').slice(0, 3));
@@ -56,7 +48,6 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({ onNavigate }) =>
 
   const pendingCount = requests.filter((r) => r.status === 'pending').length;
   const completedCount = requests.filter((r) => r.status === 'completed' || r.status === 'accepted').length;
-  const totalSaved = transactions.reduce((sum, t) => sum + (t.money_saved || 0), 0);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -71,7 +62,7 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({ onNavigate }) =>
             Buyer Dashboard
           </h1>
           <p className="text-xs sm:text-sm text-[#8B8D98] mt-1">
-            Track your active purchase requests, coordinate pickup logistics with sellers, and view cumulative cost savings.
+            Track your active purchase requests and coordinate pickup details with sellers.
           </p>
         </div>
 
@@ -83,8 +74,8 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({ onNavigate }) =>
         </button>
       </div>
 
-      {/* 3 Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* 2 Metric Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs space-y-1">
           <div className="flex items-center justify-between text-xs text-[#8B8D98]">
             <span>Pending Requests</span>
@@ -101,17 +92,6 @@ export const BuyerDashboard: React.FC<BuyerDashboardProps> = ({ onNavigate }) =>
           </div>
           <p className="text-2xl font-black text-emerald-600">{completedCount}</p>
           <p className="text-[11px] text-[#8B8D98]">Orders accepted & completed</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-xs text-[#8B8D98]">
-            <span>Total Money Saved</span>
-            <DollarSign className="w-4 h-4 text-[#7561A8]" />
-          </div>
-          <p className="text-2xl font-black text-[#7561A8]">
-            ₹{totalSaved.toLocaleString('en-IN')}
-          </p>
-          <p className="text-[11px] text-emerald-600 font-semibold">Compared to Pune retail index</p>
         </div>
       </div>
 
