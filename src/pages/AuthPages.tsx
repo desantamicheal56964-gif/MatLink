@@ -15,10 +15,15 @@ import { UserRole } from '../types';
 
 interface AuthPagesProps {
   mode: 'login' | 'signup' | 'forgot';
-  onNavigate: (page: string) => void;
+  defaultRole?: 'seller' | 'buyer';
+  onNavigate: (page: string, params?: any) => void;
 }
 
-export const AuthPages: React.FC<AuthPagesProps> = ({ mode: initialMode, onNavigate }) => {
+export const AuthPages: React.FC<AuthPagesProps> = ({
+  mode: initialMode,
+  defaultRole,
+  onNavigate,
+}) => {
   const {
     login,
     signup,
@@ -43,7 +48,7 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode: initialMode, onNavig
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [userType, setUserType] = useState<UserRole>('both');
+  const [userType, setUserType] = useState<UserRole>(defaultRole || 'seller');
   const [companyName, setCompanyName] = useState('');
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
@@ -79,9 +84,8 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode: initialMode, onNavig
         }
         if (res.schemaMissing) {
           setSchemaMissing(true);
-          return;
         }
-        onNavigate('dashboard');
+        onNavigate('dashboard', { role: res.role });
       } else if (currentMode === 'signup') {
         const res = await signup({
           email,
@@ -102,14 +106,12 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode: initialMode, onNavig
           setConfirmationSent(true);
           setInfoMsg(
             res.message ||
-              'Registration saved! Please check your email inbox to confirm your account before signing in.'
+              'Account created! Turn off "Confirm email" in Supabase Authentication settings or verify your email link to sign in.'
           );
           return;
         }
-        if (res.schemaMissing) {
-          return;
-        }
-        onNavigate('dashboard');
+        // Directly open the user's Seller or Buyer dashboard logged in!
+        onNavigate('dashboard', { role: res.role || userType });
       } else {
         const res = await resetPassword(email);
         if (!res.ok) {
@@ -240,22 +242,22 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode: initialMode, onNavig
             </button>
           </div>
         ) : confirmationSent ? (
-          <div className="py-6 text-center space-y-3.5 bg-emerald-50/60 border border-emerald-200 rounded-2xl px-4">
-            <CheckCircle className="w-11 h-11 text-emerald-600 mx-auto" />
-            <h3 className="font-bold text-sm text-[#252536]">Confirm Your Email Address</h3>
+          <div className="py-6 text-center space-y-3.5 bg-amber-50/70 border border-amber-200 rounded-2xl px-4">
+            <AlertCircle className="w-10 h-10 text-amber-600 mx-auto" />
+            <h3 className="font-bold text-sm text-[#252536]">One Supabase Setting Needed for Instant Login</h3>
             <p className="text-xs text-[#51416F] leading-relaxed">
               {infoMsg ||
-                `We sent a confirmation link to ${email}. Verify your email to activate your MatLink dashboard session.`}
+                `Your account (${email}) is created, but Supabase requires email confirmation before issuing a login session. Turn off "Confirm email" in Supabase Dashboard → Authentication → Sign In / Providers → Email to let new users enter their dashboard immediately.`}
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1">
               <button
                 type="button"
                 disabled={resending}
                 onClick={handleResendConfirmation}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-emerald-200 text-xs font-bold text-emerald-700 hover:bg-emerald-50 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-xs font-bold text-amber-800 hover:bg-amber-50 transition-colors"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${resending ? 'animate-spin' : ''}`} />
-                {resending ? 'Sending...' : 'Resend Email'}
+                {resending ? 'Sending...' : 'Resend Link'}
               </button>
               <button
                 type="button"
@@ -427,7 +429,7 @@ export const AuthPages: React.FC<AuthPagesProps> = ({ mode: initialMode, onNavig
                 type="button"
                 onClick={() => {
                   switchPersona(p.id);
-                  onNavigate('dashboard');
+                  onNavigate('dashboard', { role: p.user_type });
                 }}
                 className="p-2 rounded-xl border border-gray-200 hover:border-[#7561A8] text-left text-[11px] hover:bg-purple-50/50 transition-colors"
               >

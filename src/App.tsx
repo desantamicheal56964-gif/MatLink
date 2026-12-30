@@ -122,6 +122,32 @@ function AppContent() {
     return () => window.removeEventListener('gmp-quota-exceeded', handleQuota);
   }, []);
 
+  const handleAuthRedirect = (target: string, params?: any) => {
+    if (target !== 'dashboard') {
+      handleNavigate(target, params);
+      return;
+    }
+
+    const role = (params?.role || user?.user_type) as string | undefined;
+    if (role === 'admin') {
+      setPortalMode('buyer');
+      setCurrentPage('admin');
+    } else if (role === 'seller') {
+      setPortalMode('seller');
+      setCurrentPage('seller');
+    } else if (role === 'buyer') {
+      setPortalMode('buyer');
+      setCurrentPage('buyer');
+    } else if (portalMode === 'seller') {
+      setCurrentPage('seller');
+    } else {
+      setPortalMode('buyer');
+      setCurrentPage('buyer');
+    }
+    setPageParams(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   // Render active page based on selected role (Buyer vs Seller)
   const renderPage = () => {
     // Allow auth pages even before selecting role
@@ -129,15 +155,8 @@ function AppContent() {
       return (
         <AuthPages
           mode="login"
-          onNavigate={(target) => {
-            if (target === 'dashboard' && portalMode === null) {
-              handleResetRole();
-            } else if (target === 'dashboard' && portalMode === 'seller') {
-              handleNavigate('seller-sell');
-            } else {
-              handleNavigate(target);
-            }
-          }}
+          defaultRole={portalMode || undefined}
+          onNavigate={handleAuthRedirect}
         />
       );
     }
@@ -145,15 +164,8 @@ function AppContent() {
       return (
         <AuthPages
           mode="signup"
-          onNavigate={(target) => {
-            if (target === 'dashboard' && portalMode === null) {
-              handleResetRole();
-            } else if (target === 'dashboard' && portalMode === 'seller') {
-              handleNavigate('seller-sell');
-            } else {
-              handleNavigate(target);
-            }
-          }}
+          defaultRole={portalMode || undefined}
+          onNavigate={handleAuthRedirect}
         />
       );
     }

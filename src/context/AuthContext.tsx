@@ -9,6 +9,7 @@ export interface AuthActionResult {
   needsEmailConfirmation?: boolean;
   schemaMissing?: boolean;
   message?: string;
+  role?: UserRole;
 }
 
 interface AuthContextType {
@@ -215,12 +216,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return {
               ok: true,
               schemaMissing: true,
+              role: resolved.user_type,
               message:
                 'Signed in with Supabase Auth, but your Supabase database tables (profiles / sign_in_logs) have not been created yet.',
             };
           }
 
-          return { ok: true };
+          return { ok: true, role: resolved.user_type };
         }
       } finally {
         manualAuthRef.current = false;
@@ -234,7 +236,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(found);
       localStorage.setItem(CURRENT_USER_KEY, found.id);
       localStorage.removeItem(LOGGED_OUT_KEY);
-      return { ok: true };
+      return { ok: true, role: found.user_type };
     }
 
     const newProfile = await db.updateProfile(`usr_${Date.now()}`, {
@@ -246,7 +248,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem(CURRENT_USER_KEY, newProfile.id);
     localStorage.removeItem(LOGGED_OUT_KEY);
     setAvailableProfiles(await db.getProfiles());
-    return { ok: true };
+    return { ok: true, role: newProfile.user_type };
   };
 
   const signup = async (data: {
@@ -293,19 +295,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const tableStatus = await db.checkSupabaseTablesReady();
         const schemaMissing = !tableStatus.ready;
+        const safeRole: UserRole = data.user_type === 'admin' ? 'both' : data.user_type;
 
-        if (authData.user && authData.session) {
-          const resolved = buildProfileFromSupabaseUser(authData.user, {
-            id: authData.user.id,
+        let activeUser = authData.user;
+        let activeSession = authData.session;
+
+        // If Supabase returned a user without a session, attempt an immediate password sign-in
+        // (succeeds automatically whenever email confirmation is disabled in Supabase).
+        if (activeUser && !activeSession) {
+          const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password: data.password,
+          });
+          if (!signInErr && signInData?.session && signInData?.user) {
+            activeUser = signInData.user;
+            activeSession = signInData.session;
+          }
+        }
+
+        if (activeUser && activeSession) {
+          const resolved = buildProfileFromSupabaseUser(activeUser, {
+            id: activeUser.id,
             email: cleanEmail,
             full_name: cleanName,
             phone_number: cleanPhone,
-            user_type: data.user_type === 'admin' ? 'both' : data.user_type,
+            user_type: safeRole,
             company_name: cleanCompany,
             is_verified: false,
           });
 
-          await db.syncSupabaseUserRecord(resolved, 'signup');
+          try {
+            await db.syncSupabaseUserRecord(resolved, 'signup');
+          } catch (syncErr) {
+            console.warn('Profile sync warning after signup:', syncErr);
+          }
+
           setUser(resolved);
           localStorage.setItem(CURRENT_USER_KEY, resolved.id);
           localStorage.removeItem(LOGGED_OUT_KEY);
@@ -313,19 +337,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           return {
             ok: true,
+            role: resolved.user_type,
             schemaMissing,
           };
         }
 
-        // When Supabase has email confirmation enabled, session is null until verified.
-        // Note: DB trigger `on_auth_user_created` stores the user in `public.profiles` & `public.sign_in_logs` immediately.
-        if (authData.user && !authData.session) {
+        // Supabase server-side "Confirm email" is still turned ON in project settings.
+        if (activeUser && !activeSession) {
           return {
             ok: true,
+            role: safeRole,
             needsEmailConfirmation: true,
             schemaMissing,
             message:
-              'Your account has been created in Supabase! Please check your email inbox and click the confirmation link to sign in.',
+              'Account created, but Supabase currently has "Confirm email" turned ON so it cannot start a login session yet. In Supabase Dashboard go to Authentication → Sign In / Providers → Email, turn OFF "Confirm email", and click Save.',
           };
         }
 
@@ -336,11 +361,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // Local fallback when Supabase is not configured
+    const safeRole: UserRole = data.user_type === 'admin' ? 'both' : data.user_type;
     const newProfile = await db.updateProfile(`usr_${Date.now()}`, {
       email: cleanEmail,
       full_name: cleanName,
       phone_number: cleanPhone,
-      user_type: data.user_type === 'admin' ? 'both' : data.user_type,
+      user_type: safeRole,
       company_name: cleanCompany,
       created_at: new Date().toISOString(),
     });
@@ -348,7 +374,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem(CURRENT_USER_KEY, newProfile.id);
     localStorage.removeItem(LOGGED_OUT_KEY);
     setAvailableProfiles(await db.getProfiles());
-    return { ok: true };
+    return { ok: true, role: newProfile.user_type };
   };
 
   const resetPassword = async (email: string): Promise<AuthActionResult> => {
