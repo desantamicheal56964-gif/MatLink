@@ -49,15 +49,19 @@ function buildProfileFromSupabaseUser(sbUser: SupabaseUser, existing?: UserProfi
     id: sbUser.id,
     email: sbUser.email || existing?.email || '',
     full_name:
-      meta.full_name ||
       existing?.full_name ||
+      meta.full_name ||
       (sbUser.email ? sbUser.email.split('@')[0] : 'MatLink User'),
-    phone_number: meta.phone_number || existing?.phone_number,
-    user_type: userType,
-    company_name: meta.company_name || existing?.company_name,
-    avatar_url: meta.avatar_url || existing?.avatar_url,
-    is_verified: true,
-    created_at: sbUser.created_at || existing?.created_at || new Date().toISOString(),
+    phone_number: existing?.phone_number || meta.phone_number,
+    user_type: existing?.user_type || userType,
+    company_name: existing?.company_name || meta.company_name,
+    location: existing?.location || meta.location,
+    business_address: existing?.business_address || meta.business_address,
+    avatar_url: existing?.avatar_url || meta.avatar_url,
+    is_verified: Boolean(existing?.is_verified),
+    rating: existing?.rating ?? null,
+    review_count: existing?.review_count ?? 0,
+    created_at: existing?.created_at || sbUser.created_at || new Date().toISOString(),
   };
 }
 
@@ -296,9 +300,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             email: cleanEmail,
             full_name: cleanName,
             phone_number: cleanPhone,
-            user_type: data.user_type,
+            user_type: data.user_type === 'admin' ? 'both' : data.user_type,
             company_name: cleanCompany,
-            is_verified: true,
+            is_verified: false,
           });
 
           await db.syncSupabaseUserRecord(resolved, 'signup');
@@ -336,9 +340,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       email: cleanEmail,
       full_name: cleanName,
       phone_number: cleanPhone,
-      user_type: data.user_type,
+      user_type: data.user_type === 'admin' ? 'both' : data.user_type,
       company_name: cleanCompany,
-      is_verified: true,
       created_at: new Date().toISOString(),
     });
     setUser(newProfile);

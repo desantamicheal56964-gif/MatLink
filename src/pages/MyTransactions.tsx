@@ -16,13 +16,12 @@ export const MyTransactions: React.FC<{ onNavigate: (page: string) => void }> = 
     async function loadData() {
       setLoading(true);
       const all = await db.getTransactions();
-      // Filter for current user as buyer or seller
+      // Strict participant scoping: only buyer or seller (or admin)
       const userTxs = all.filter(
         (t) =>
+          user?.user_type === 'admin' ||
           t.buyer_id === user?.id ||
-          t.seller_id === user?.id ||
-          user?.user_type === 'both' ||
-          user?.user_type === 'admin'
+          t.seller_id === user?.id
       );
       setTransactions(userTxs);
       setLoading(false);

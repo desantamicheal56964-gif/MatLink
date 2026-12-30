@@ -2,6 +2,11 @@
 -- MATLINK: COMPLETE SUPABASE SETUP SCRIPT (SCHEMA + AUTH TRIGGER + RLS + SEED)
 -- Run this entire script once in your Supabase Dashboard -> SQL Editor
 -- Project ID: jfclkwimnpixijyfrihs
+-- IMPORTANT: After running this base script on a fresh database (or on an
+-- existing database), also run:
+--   supabase/migrations/20261230_seller_buyer_integration.sql
+-- to enable extended material/profile columns, Storage bucket policies,
+-- hardened RLS, public stats RPC, and Realtime subscriptions.
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";

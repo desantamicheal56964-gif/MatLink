@@ -12,10 +12,12 @@ import {
   Check,
   Ban,
   TrendingUp,
+  Activity,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../services/db';
 import { UserProfile, MaterialListing, ConstructionSite, Transaction } from '../types';
+import { IntegrationVerificationPanel } from '../components/IntegrationVerificationPanel';
 
 interface AdminDashboardProps {
   onNavigate: (page: string, params?: any) => void;
@@ -27,7 +29,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
   const [materials, setMaterials] = useState<MaterialListing[]>([]);
   const [sites, setSites] = useState<ConstructionSite[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [activeTab, setActiveTab] = useState<'users' | 'materials' | 'sites'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'materials' | 'sites' | 'verification'>('users');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -79,14 +81,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
 
   const handleDeleteListing = async (matId: string) => {
     if (window.confirm('Delete this listing permanently as administrator?')) {
-      await db.deleteMaterial(matId);
+      await db.deleteMaterial(matId, user?.id);
       await loadAll();
     }
   };
 
   const handleToggleListingStatus = async (mat: MaterialListing) => {
     const nextStatus = mat.status === 'available' ? 'unlisted' : 'available';
-    await db.updateMaterial(mat.id, { status: nextStatus as any });
+    await db.updateMaterial(mat.id, { status: nextStatus as any }, user?.id);
     await loadAll();
   };
 
@@ -184,6 +186,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
           }`}
         >
           Construction Sites ({sites.length})
+        </button>
+        <button
+          onClick={() => setActiveTab('verification')}
+          className={`pb-3 text-xs sm:text-sm font-bold border-b-2 transition-all inline-flex items-center gap-1.5 ${
+            activeTab === 'verification'
+              ? 'border-[#7561A8] text-[#7561A8]'
+              : 'border-transparent text-[#8B8D98] hover:text-[#252536]'
+          }`}
+        >
+          <Activity className="w-4 h-4" />
+          Integration Checks
         </button>
       </div>
 
@@ -345,6 +358,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
             </div>
           ))}
         </div>
+      )}
+      {/* Tab 4: Automated Integration Verification */}
+      {activeTab === 'verification' && (
+        <IntegrationVerificationPanel onAfterRun={loadAll} />
       )}
     </div>
   );

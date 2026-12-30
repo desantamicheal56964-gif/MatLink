@@ -30,6 +30,8 @@ import { NotificationsPage } from './pages/NotificationsPage';
 import { UserProfilePage } from './pages/UserProfilePage';
 import { AuthPages } from './pages/AuthPages';
 import { AboutPage, ContactPage } from './pages/AboutAndContact';
+import { SellerProfilePage } from './pages/SellerProfilePage';
+import { RequestDetailsPage } from './pages/RequestDetailsPage';
 
 type PortalMode = 'buyer' | 'seller' | null;
 
@@ -37,6 +39,8 @@ const SELLER_ALLOWED_PAGES = new Set([
   'seller-sell',
   'seller-map',
   'seller',
+  'seller-profile',
+  'request-details',
   'inspector',
   'notifications',
   'profile',
@@ -171,12 +175,27 @@ function AppContent() {
               onNavigate={handleNavigate}
               preselectedSiteId={pageParams?.siteId}
               prefillData={pageParams?.prefill}
+              editMaterialId={pageParams?.editMaterialId}
             />
           );
         case 'seller-map':
           return <SellerSiteMapPage onNavigate={handleNavigate} />;
         case 'seller':
           return <SellerDashboard onNavigate={handleNavigate} />;
+        case 'seller-profile':
+          return (
+            <SellerProfilePage
+              sellerId={pageParams?.sellerId || user?.id || ''}
+              onNavigate={handleNavigate}
+            />
+          );
+        case 'request-details':
+          return (
+            <RequestDetailsPage
+              requestId={pageParams?.id || ''}
+              onNavigate={handleNavigate}
+            />
+          );
         case 'inspector':
           return <AIMaterialInspector onNavigate={handleNavigate} />;
         case 'notifications':
@@ -208,7 +227,22 @@ function AppContent() {
       case 'material-details':
         return (
           <MaterialDetails
-            materialId={pageParams?.id || 'mat_starter_bricks'}
+            materialId={pageParams?.id || ''}
+            initialOpenRequest={Boolean(pageParams?.openRequest)}
+            onNavigate={handleNavigate}
+          />
+        );
+      case 'seller-profile':
+        return (
+          <SellerProfilePage
+            sellerId={pageParams?.sellerId || ''}
+            onNavigate={handleNavigate}
+          />
+        );
+      case 'request-details':
+        return (
+          <RequestDetailsPage
+            requestId={pageParams?.id || ''}
             onNavigate={handleNavigate}
           />
         );

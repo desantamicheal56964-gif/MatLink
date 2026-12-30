@@ -18,7 +18,7 @@ import {
   Repeat,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { db } from '../services/db';
+import { db, isUuid } from '../services/db';
 import { NotificationItem } from '../types';
 
 interface NavbarProps {
@@ -40,15 +40,25 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
 
+  const isRealSession = Boolean(user && isUuid(user.id));
+
   useEffect(() => {
+    let active = true;
     async function loadNotifs() {
-      const data = await db.getNotifications(user?.id);
-      setNotifications(data);
+      if (!user?.id) {
+        if (active) setNotifications([]);
+        return;
+      }
+      const data = await db.getNotifications(user.id);
+      if (active) setNotifications(data);
     }
     loadNotifs();
-    const interval = setInterval(loadNotifs, 10000);
-    return () => clearInterval(interval);
-  }, [user]);
+    const unsub = db.subscribeToNotifications(user?.id, loadNotifs);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [user?.id]);
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
@@ -59,11 +69,38 @@ export const Navbar: React.FC<NavbarProps> = ({
     }
   };
 
+  const handleOpenNotification = async (item: NotificationItem) => {
+    setShowNotifs(false);
+    if (!item.is_read) {
+      await db.markNotificationAsRead(item.id, user?.id);
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+      );
+    }
+    if (item.request_id) {
+      onNavigate('request-details', { id: item.request_id });
+    } else if (item.link?.startsWith('/requests/')) {
+      const reqId = item.link.replace('/requests/', '').trim();
+      if (reqId) {
+        onNavigate('request-details', { id: reqId });
+        return;
+      }
+    } else if (item.material_id && portalMode === 'buyer') {
+      onNavigate('material-details', { id: item.material_id });
+    } else if (item.link?.startsWith('/seller')) {
+      onNavigate('seller');
+    } else if (item.link?.startsWith('/buyer') && portalMode === 'buyer') {
+      onNavigate('buyer');
+    } else {
+      onNavigate('notifications');
+    }
+  };
+
   // Seller mode navigation contains ZERO marketplace or buyer links
   const sellerNavLinks = [
     { id: 'seller-sell', label: 'Sell Material', icon: Upload },
     { id: 'seller-map', label: 'Site Map Setting', icon: MapPin },
-    { id: 'seller', label: 'My Uploads', icon: Layers },
+    { id: 'seller', label: 'Dashboard', icon: Layers },
     { id: 'inspector', label: 'AI Inspector', icon: Sparkles },
   ];
 
@@ -166,23 +203,25 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
               )}
 
-              {/* Persona Switcher */}
-              <div className="hidden xl:flex items-center">
-                <select
-                  aria-label="Switch Persona"
-                  value={user?.id || ''}
-                  onChange={(e) => switchPersona(e.target.value)}
-                  className="text-xs bg-[#F1F2F5] text-[#252536] border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-hidden focus:border-[#7561A8] font-medium max-w-[165px]"
-                >
-                  {availableProfiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.user_type === 'admin'
-                        ? `Admin: ${p.full_name}`
-                        : `${p.full_name} (${p.user_type})`}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* Local Persona Switcher (hidden for real authenticated Supabase sessions) */}
+              {!isRealSession && (
+                <div className="hidden xl:flex items-center">
+                  <select
+                    aria-label="Switch Persona"
+                    value={user?.id || ''}
+                    onChange={(e) => switchPersona(e.target.value)}
+                    className="text-xs bg-[#F1F2F5] text-[#252536] border border-gray-200 rounded-lg px-2 py-1.5 focus:outline-hidden focus:border-[#7561A8] font-medium max-w-[165px]"
+                  >
+                    {availableProfiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.user_type === 'admin'
+                          ? `Admin: ${p.full_name}`
+                          : `${p.full_name} (${p.user_type})`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {/* Notifications Dropdown */}
               <div className="relative">
@@ -193,8 +232,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   <Bell className="w-5 h-5 text-[#252536]" />
                   {unreadCount > 0 && (
-                    <span className="absolute top-1.5 right-1.5 w-4 h-4 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
-                      {unreadCount}
+                    <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 bg-rose-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                      {unreadCount > 9 ? '9+' : unreadCount}
                     </span>
                   )}
                 </button>
@@ -228,23 +267,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                         notifications.slice(0, 6).map((item) => (
                           <div
                             key={item.id}
-                            onClick={() => {
-                              setShowNotifs(false);
-                              if (item.link) {
-                                if (item.link.startsWith('/seller')) onNavigate('seller');
-                                else if (item.link.startsWith('/buyer') && portalMode === 'buyer')
-                                  onNavigate('buyer');
-                                else if (item.link.startsWith('/impact') && portalMode === 'buyer')
-                                  onNavigate('impact');
-                                else onNavigate('notifications');
-                              }
-                            }}
+                            onClick={() => handleOpenNotification(item)}
                             className={`p-3.5 hover:bg-[#F1F2F5]/70 cursor-pointer transition-colors ${
                               !item.is_read ? 'bg-[#7561A8]/5' : ''
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <p className="text-xs font-semibold text-[#252536]">{item.title}</p>
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                {!item.is_read && (
+                                  <span className="w-2 h-2 rounded-full bg-[#7561A8] shrink-0" />
+                                )}
+                                <p className="text-xs font-semibold text-[#252536] truncate">
+                                  {item.title}
+                                </p>
+                              </div>
                               <span className="text-[10px] text-[#8B8D98] whitespace-nowrap">
                                 {new Date(item.created_at).toLocaleDateString('en-IN', {
                                   month: 'short',
@@ -252,6 +288,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                                 })}
                               </span>
                             </div>
+                            {(item.sender_name || item.material_title || item.requested_quantity) && (
+                              <p className="text-[11px] font-semibold text-[#51416F] mt-1 truncate">
+                                {[
+                                  item.sender_name ? `From: ${item.sender_name}` : null,
+                                  item.requested_quantity
+                                    ? `${item.requested_quantity} ${item.requested_unit || ''}`.trim()
+                                    : null,
+                                  item.request_status ? item.request_status.toUpperCase() : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' • ')}
+                              </p>
+                            )}
                             <p className="text-xs text-[#51416F]/90 mt-1 line-clamp-2">
                               {item.message}
                             </p>
@@ -347,7 +396,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                               className="w-full text-left px-4 py-2 hover:bg-[#F1F2F5] flex items-center gap-2"
                             >
                               <Layers className="w-4 h-4 text-[#8B8D98]" />
-                              <span>My Uploads</span>
+                              <span>Seller Dashboard</span>
                             </button>
                           </>
                         )}
@@ -482,23 +531,25 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span>Switch Buyer / Seller Role</span>
             </button>
 
-            <div className="pt-1">
-              <label className="text-[11px] font-semibold text-[#8B8D98] block mb-1">
-                Switch Persona
-              </label>
-              <select
-                aria-label="Switch Persona"
-                value={user?.id || ''}
-                onChange={(e) => switchPersona(e.target.value)}
-                className="w-full text-xs bg-[#F1F2F5] text-[#252536] border border-gray-200 rounded-lg p-2 font-medium"
-              >
-                {availableProfiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.full_name} ({p.user_type})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {!isRealSession && (
+              <div className="pt-1">
+                <label className="text-[11px] font-semibold text-[#8B8D98] block mb-1">
+                  Switch Persona
+                </label>
+                <select
+                  aria-label="Switch Persona"
+                  value={user?.id || ''}
+                  onChange={(e) => switchPersona(e.target.value)}
+                  className="w-full text-xs bg-[#F1F2F5] text-[#252536] border border-gray-200 rounded-lg p-2 font-medium"
+                >
+                  {availableProfiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.full_name} ({p.user_type})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </div>
       )}

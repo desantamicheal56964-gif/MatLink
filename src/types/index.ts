@@ -7,8 +7,12 @@ export interface UserProfile {
   phone_number?: string;
   user_type: UserRole;
   company_name?: string;
+  location?: string;
+  business_address?: string;
   avatar_url?: string;
   is_verified?: boolean;
+  rating?: number | null;
+  review_count?: number;
   created_at?: string;
 }
 
@@ -29,14 +33,26 @@ export type MaterialCategory =
 export type MaterialUnit =
   | 'Bags'
   | 'Pieces'
+  | 'kg'
   | 'Tons'
+  | 'tonnes'
+  | 'cubic feet'
   | 'Sq. Ft'
   | 'Meters'
   | 'Liters'
   | 'Truckloads'
   | 'Units';
 
-export type MaterialCondition = 'Excellent' | 'Good' | 'Average' | 'Poor';
+export type MaterialCondition =
+  | 'New'
+  | 'Like New'
+  | 'Good Condition'
+  | 'Used'
+  | 'Requires Inspection'
+  | 'Excellent'
+  | 'Good'
+  | 'Average'
+  | 'Poor';
 
 export type MaterialStatus = 'available' | 'reserved' | 'sold' | 'unlisted';
 
@@ -62,22 +78,39 @@ export interface MaterialListing {
   seller_id: string;
   seller_name?: string;
   seller_phone?: string;
+  seller_email?: string;
   seller_company?: string;
+  seller_avatar_url?: string;
+  seller_location?: string;
+  seller_is_verified?: boolean;
+  seller_member_since?: string;
+  seller_rating?: number | null;
+  seller_review_count?: number;
   site_id?: string;
   site_name?: string;
+  site_address?: string;
+  city?: string;
+  state?: string;
+  pin_code?: string;
   title: string;
   category: MaterialCategory;
+  subcategory?: string;
   description: string;
   available_quantity: number;
   original_quantity: number;
   unit: MaterialUnit;
   original_market_price: number;
   selling_price: number;
+  price_negotiable?: boolean;
   condition: MaterialCondition;
   status: MaterialStatus;
   location_name: string;
   latitude: number;
   longitude: number;
+  available_from?: string;
+  transportation_available?: 'Seller Delivery Available' | 'Buyer Self-Pickup Only' | 'Both Options Available' | string;
+  min_order_quantity?: number;
+  seller_instructions?: string;
   ai_inspected: boolean;
   ai_inspection_notes?: string;
   images: string[];
@@ -91,22 +124,35 @@ export interface PurchaseRequest {
   material_title?: string;
   material_category?: MaterialCategory;
   material_image?: string;
+  material_location?: string;
+  material_condition?: MaterialCondition;
+  material_selling_price?: number;
+  material_available_quantity?: number;
   buyer_id: string;
   buyer_name?: string;
   buyer_email?: string;
   buyer_phone?: string;
+  buyer_company?: string;
+  buyer_avatar_url?: string;
+  buyer_location?: string;
   seller_id: string;
   seller_name?: string;
+  seller_email?: string;
   seller_phone?: string;
+  seller_company?: string;
+  seller_avatar_url?: string;
+  seller_location?: string;
   requested_quantity: number;
   unit: MaterialUnit;
   offered_price_per_unit: number;
   total_amount: number;
   delivery_preference: 'Self Pickup from Site' | 'Site Delivery Required' | 'Third-Party Logistics';
+  contact_preference?: 'In-Platform Message' | 'Phone Call' | 'Email' | 'WhatsApp';
   message?: string;
   status: 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'completed';
   rejection_reason?: string;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface Transaction {
@@ -134,12 +180,36 @@ export interface Transaction {
 export interface NotificationItem {
   id: string;
   user_id: string;
+  sender_id?: string;
+  sender_name?: string;
+  request_id?: string;
+  material_id?: string;
+  material_title?: string;
+  requested_quantity?: number;
+  requested_unit?: string;
+  request_status?: string;
   title: string;
   message: string;
-  type: 'request_received' | 'request_accepted' | 'request_rejected' | 'listing_sold' | 'transaction_completed' | 'system';
+  type:
+    | 'request_received'
+    | 'request_accepted'
+    | 'request_rejected'
+    | 'request_cancelled'
+    | 'buyer_message'
+    | 'listing_sold'
+    | 'transaction_completed'
+    | 'system';
   link?: string;
   is_read: boolean;
   created_at: string;
+}
+
+export interface SellerPublicProfile {
+  profile: UserProfile;
+  total_published_materials: number;
+  active_materials_count: number;
+  total_completed_transactions: number;
+  materials: MaterialListing[];
 }
 
 export interface MaterialInspectionResult {
